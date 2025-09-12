@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  BUILD_TYPE: Release
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        build_type: [Release, RelWithDebInfo]
+        jit: [ON, OFF]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          build-essential \
+          cmake \
+          ninja-build \
+          clang-tidy \
+          clang-format \
+          libglfw3-dev \
+          libgl1-mesa-dev \
+          llvm-15-dev \
+          llvm-15-tools
+
+    - name: Cache CPM dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/CPM
+        key: ${{ runner.os }}-cpm-${{ hashFiles('**/CMakeLists.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-cpm-
+
+    - name: Configure CMake
+      run: |
+        cmake -B build \
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+          -DCADTOOLS_BUILD_VIEWER=ON \
+          -DCADTOOLS_BUILD_CODEGEN=${{ matrix.jit }} \
+          -DCADTOOLS_BUILD_TESTS=ON \
+          -DCADTOOLS_BUILD_BENCH=ON \
+          -DCPM_SOURCE_CACHE=~/.cache/CPM \
+          -G Ninja
+
+    - name: Build
+      run: cmake --build build --config ${{ matrix.build_type }} -j
+
+    - name: Run tests
+      working-directory: build
+      run: ctest --output-on-failure -C ${{ matrix.build_type }}
+
+    - name: Run benchmarks
+      working-directory: build
+      run: |
+        if [ -f ./bench/cad-bench ]; then
+          ./bench/cad-bench --benchmark_min_time=0.1s --benchmark_repetitions=1
+        fi
+
+    - name: Run clang-tidy
+      if: matrix.build_type == 'Release' && matrix.jit == 'ON'
+      run: |
+        find include src -name "*.cpp" -o -name "*.hpp" | \
+          xargs clang-tidy -p build --config-file=.clang-tidy --warnings-as-errors='*'
