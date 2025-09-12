@@ -1,0 +1,21 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# Find dependencies
+find_dependency(fmt REQUIRED)
+find_dependency(spdlog REQUIRED)
+find_dependency(tinyobjloader REQUIRED)
+
+# LLVM is optional
+find_package(LLVM 15 QUIET)
+if(LLVM_FOUND)
+    set(CADTOOLS_LLVM_AVAILABLE TRUE)
+else()
+    set(CADTOOLS_LLVM_AVAILABLE FALSE)
+endif()
+
+# Include targets
+include("${CMAKE_CURRENT_LIST_DIR}/cad-tools-targets.cmake")
+
+check_required_components(cad-tools)
